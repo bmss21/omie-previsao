@@ -1,9 +1,9 @@
 {
-  "gerado": "2026-12-08T23:30:12+00:00",
+  "gerado": "2026-12-09T00:41:00+00:00",
   "ultimo_dia_real": "2026-12-09",
   "metodo": "gradient boosting (vento, sol, temperatura, chuva, histórico)",
   "erro_backtest_eur_mwh": {
-    "modelo": 36.7,
+    "modelo": 36.6,
     "media_7d": 49.9,
     "por_horizonte": {
       "1": {
@@ -27,7 +27,7 @@
         "media_7d": 51.4
       },
       "6": {
-        "modelo": 39.0,
+        "modelo": 38.9,
         "media_7d": 53.2
       },
       "7": {

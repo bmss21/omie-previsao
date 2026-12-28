@@ -1,42 +1,42 @@
 {
-  "gerado": "2026-12-27T18:51:04+00:00",
-  "ultimo_dia_real": "2026-12-28",
+  "gerado": "2026-12-28T22:20:47+00:00",
+  "ultimo_dia_real": "2026-12-29",
   "metodo": "gradient boosting (vento, sol, temperatura, chuva, histórico)",
   "erro_backtest_eur_mwh": {
-    "modelo": 41.5,
-    "media_7d": 54.6,
+    "modelo": 41.3,
+    "media_7d": 54.3,
     "por_horizonte": {
       "1": {
         "modelo": 33.2,
-        "media_7d": 43.3
+        "media_7d": 43.1
       },
       "2": {
-        "modelo": 36.2,
-        "media_7d": 46.9
+        "modelo": 36.1,
+        "media_7d": 46.7
       },
       "3": {
-        "modelo": 38.8,
-        "media_7d": 50.2
+        "modelo": 38.4,
+        "media_7d": 50.0
       },
       "4": {
-        "modelo": 41.2,
-        "media_7d": 53.4
+        "modelo": 41.0,
+        "media_7d": 53.1
       },
       "5": {
-        "modelo": 43.1,
-        "media_7d": 56.5
+        "modelo": 42.9,
+        "media_7d": 56.3
       },
       "6": {
-        "modelo": 45.0,
-        "media_7d": 59.5
+        "modelo": 44.7,
+        "media_7d": 59.2
       },
       "7": {
-        "modelo": 46.6,
-        "media_7d": 62.2
+        "modelo": 46.3,
+        "media_7d": 61.9
       },
       "8": {
-        "modelo": 48.2,
-        "media_7d": 64.7
+        "modelo": 47.8,
+        "media_7d": 64.4
       }
     },
     "dias": 90

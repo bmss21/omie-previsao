@@ -10,6 +10,7 @@ import io
 import time
 import zipfile
 from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,16 @@ OM_PREV_URL = "https://api.open-meteo.com/v1/forecast"
 
 SESSAO = requests.Session()
 SESSAO.headers["User-Agent"] = "omie-previsao (github.com/bmss21/omie-previsao)"
+
+# Open-Meteo: o plano gratuito limita por IP (os runners do GitHub partilham endereços).
+OM_TENTATIVAS = 6
+OM_TIMEOUT = 60
+OM_ESPERA_MAX = 90  # acima disto (ex.: limite diário) não vale a pena bloquear o workflow
+OM_RETRY_STATUS = {408, 425, 429, 500, 502, 503, 504}
+
+
+class MeteoIndisponivel(Exception):
+    """A Open-Meteo não devolveu dados utilizáveis após as tentativas."""
 
 # Pontos representativos da produção ibérica.
 # tipo: v = vento, s = solar, t = temperatura/consumo, c = chuva (hídrica)
@@ -156,6 +167,91 @@ def atualizar_precos(cache: Path, inicio: date, hoje: date) -> pd.DataFrame:
 
 # ---------------------------------------------------------- Open-Meteo
 
+def _razao_http(r: requests.Response) -> str:
+    try:
+        corpo = r.json()
+        if isinstance(corpo, dict) and corpo.get("reason"):
+            return str(corpo["reason"])
+    except ValueError:
+        pass
+    texto = (r.text or "").strip().replace("\n", " ")
+    return texto[:180]
+
+
+def _retry_after_s(r: requests.Response) -> float | None:
+    bruto = r.headers.get("Retry-After")
+    if not bruto:
+        return None
+    try:
+        return max(float(bruto), 0.0)
+    except ValueError:
+        pass
+    try:
+        quando = parsedate_to_datetime(bruto)
+        if quando.tzinfo is None:
+            quando = quando.replace(tzinfo=UTC)
+        return max((quando - datetime.now(UTC)).total_seconds(), 0.0)
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _espera_meteo(tentativa: int, resposta: requests.Response | None) -> float:
+    if resposta is not None:
+        pedido = _retry_after_s(resposta)
+        if pedido is not None:
+            return pedido
+    return float(min(2 ** (tentativa + 1), 60))
+
+
+def _get_meteo(url: str, params: dict, tentativas: int = OM_TENTATIVAS) -> requests.Response:
+    """GET à Open-Meteo com retries, backoff e respeito por 429/Retry-After."""
+    ultimo = "sem resposta"
+    for i in range(tentativas):
+        resposta = None
+        try:
+            resposta = SESSAO.get(url, params=params, timeout=OM_TIMEOUT)
+        except requests.RequestException as exc:
+            ultimo = f"{type(exc).__name__}: {exc}"
+            print(f"aviso: Open-Meteo falhou ({ultimo}); tentativa {i + 1}/{tentativas}")
+        else:
+            if resposta.status_code == 200 and resposta.content:
+                try:
+                    dados = resposta.json()
+                except ValueError:
+                    ultimo = "HTTP 200 com JSON inválido"
+                    print(f"aviso: Open-Meteo {ultimo}; tentativa {i + 1}/{tentativas}")
+                else:
+                    blocos = dados if isinstance(dados, list) else [dados]
+                    if any(isinstance(b, dict) and b.get("error") for b in blocos):
+                        ultimo = f"HTTP 200 com erro ({_razao_http(resposta)})"
+                        print(f"aviso: Open-Meteo {ultimo}; tentativa {i + 1}/{tentativas}")
+                    else:
+                        return resposta
+            else:
+                razao = _razao_http(resposta)
+                ultimo = f"HTTP {resposta.status_code}" + (f" ({razao})" if razao else "")
+                extra = ""
+                if resposta.status_code == 429:
+                    extra = (f"; Retry-After={resposta.headers.get('Retry-After')}"
+                             f"; restantes={resposta.headers.get('X-RateLimit-Remaining')}")
+                print(f"aviso: Open-Meteo {ultimo}{extra}; tentativa {i + 1}/{tentativas}")
+                permanente = (400 <= resposta.status_code < 500
+                              and resposta.status_code not in OM_RETRY_STATUS)
+                if permanente:
+                    break
+                if resposta.status_code == 429:
+                    pedido = _retry_after_s(resposta)
+                    if pedido is not None and pedido > OM_ESPERA_MAX:
+                        print(f"aviso: Open-Meteo pede para esperar {int(pedido)}s; "
+                              "limite demasiado longo para esta execução")
+                        break
+        if i < tentativas - 1:
+            espera = min(_espera_meteo(i, resposta), OM_ESPERA_MAX)
+            print(f"aviso: nova tentativa Open-Meteo dentro de {espera:.0f}s")
+            time.sleep(espera)
+    raise MeteoIndisponivel(f"Open-Meteo indisponível: {ultimo}: {url} {params}")
+
+
 def _meteo(url: str, params: dict) -> pd.DataFrame:
     nomes = list(PONTOS)
     base = {
@@ -165,9 +261,7 @@ def _meteo(url: str, params: dict) -> pd.DataFrame:
         "timezone": "GMT",
         "wind_speed_unit": "ms",
     }
-    r = _get(url, {**base, **params})
-    if r is None:
-        raise RuntimeError(f"Open-Meteo não respondeu: {url} {params}")
+    r = _get_meteo(url, {**base, **params})
     dados = r.json()
     if isinstance(dados, dict):
         dados = [dados]

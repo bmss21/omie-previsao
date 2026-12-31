@@ -40,12 +40,14 @@ Cada par é `[hora em epoch UTC, preço em €/kWh]`, o mesmo formato do sensor 
 - As previsões meteorológicas usadas no treino são as de curto prazo arquivadas pela Open-Meteo; a 5–7 dias a meteorologia real é menos certa, por isso o erro nesses dias será maior do que no backtest.
 - O preço do gás não entra diretamente; o nível de preços dos últimos 7 dias capta-o em parte.
 - É uma previsão orientativa. O preço oficial é o que o OMIE publica.
+- Se a Open-Meteo falhar (incluindo limite diário HTTP 429), o workflow volta a tentar com espera e, se mesmo assim não houver dados, mantém a última previsão publicada.
 
 ## Testar localmente
 
 ```
 pip install -r requirements.txt
 python -c "import tests.test_sintetico as t; t.test_parse_horario(); t.test_parse_quartos_e_mudanca_hora(); t.test_pipeline()"
+python -c "import tests.test_meteo as t; t.test_retry_apos_429_e_sucesso(); t.test_429_limite_diario_nao_espera_o_retry_after_longo(); t.test_timeout_regista_erro_e_esgota_tentativas(); t.test_main_mantem_previsao_publicada_se_open_meteo_falha()"
 python run.py
 ```
 

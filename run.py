@@ -81,8 +81,14 @@ def calcular(precos: pd.DataFrame, met_hist: pd.DataFrame, met_prev: pd.DataFram
 def main() -> None:
     hoje = datetime.now(MADRID).date()
     precos = dados.atualizar_precos(RAIZ / "data/precos.csv", INICIO, hoje)
-    met_hist = dados.atualizar_meteo_hist(RAIZ / "data/meteo_hist.csv", INICIO - timedelta(days=31), hoje)
-    met_prev = dados.meteo_previsao()
+    try:
+        met_hist = dados.atualizar_meteo_hist(RAIZ / "data/meteo_hist.csv", INICIO - timedelta(days=31), hoje)
+        met_prev = dados.meteo_previsao()
+    except dados.MeteoIndisponivel as exc:
+        # Sem meteorologia nova não se substitui a previsão já publicada.
+        print(f"aviso: {exc}")
+        print("Open-Meteo indisponível; mantém-se a última previsão publicada.")
+        return
     resultado = calcular(precos, met_hist, met_prev, hoje)
     saida = RAIZ / "docs/previsao.json"
     saida.parent.mkdir(exist_ok=True)
